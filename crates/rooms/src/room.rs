@@ -2,7 +2,6 @@
 
 use std::time::Duration;
 
-use logic::origin::Origin;
 use logic::queue::Order;
 use music::{Track, TrackId, TrackMeta};
 
@@ -152,7 +151,7 @@ pub fn outgoing(track: &Track, public_art: bool) -> Track {
 
 /// The upcoming tracks of `queue` a session sees: those queued by hand and the next `WINDOW` of
 /// the collection's, no more than `UPCOMING` in all, each with whether it was queued by hand.
-pub fn shared_upcoming(queue: &Order<Origin>) -> Vec<(Track, bool)> {
+pub fn shared_upcoming<O: Clone + PartialEq>(queue: &Order<O>) -> Vec<(Track, bool)> {
     queue
         .shared_upcoming(WINDOW)
         .take(UPCOMING)
@@ -162,7 +161,7 @@ pub fn shared_upcoming(queue: &Order<Origin>) -> Vec<(Track, bool)> {
 
 /// The ids of what [`shared_upcoming`] lists, read from the queue without copying a track. A
 /// mark is taken on every position report while in a session, and needs only these.
-pub fn upcoming_ids(queue: &Order<Origin>) -> Vec<(TrackId, bool)> {
+pub fn upcoming_ids<O: Clone + PartialEq>(queue: &Order<O>) -> Vec<(TrackId, bool)> {
     queue
         .shared_upcoming(WINDOW)
         .take(UPCOMING)
