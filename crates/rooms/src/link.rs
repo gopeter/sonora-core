@@ -7,6 +7,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use futures::{SinkExt as _, StreamExt as _};
 use tokio::runtime::Handle;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
+use tokio_tungstenite::Connector;
 use tokio_tungstenite::tungstenite::Message;
 
 use crate::wire::{Reply, Request};
@@ -68,7 +69,9 @@ async fn run(
     mut outgoing: UnboundedReceiver<Request>,
     heard: UnboundedSender<Heard>,
 ) {
-    let socket = match tokio::time::timeout(CONNECT, tokio_tungstenite::connect_async(&url)).await {
+    let connector = music::tls::websocket().map(Connector::Rustls);
+    let connecting = tokio_tungstenite::connect_async_tls_with_config(&url, None, false, connector);
+    let socket = match tokio::time::timeout(CONNECT, connecting).await {
         Ok(Ok((socket, _))) => socket,
         Ok(Err(error)) => {
             log::warn!("listening: cannot reach {url}: {error}");
