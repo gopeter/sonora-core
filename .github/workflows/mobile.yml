@@ -1,0 +1,84 @@
+name: mobile
+
+# Builds the library the phone apps link and publishes it as a release. A tag `mobile-v<number>` starts it.
+# The apps name that tag and the checksums of its files in their core.lock.
+on:
+  push:
+    tags: ["mobile-v*"]
+
+concurrency:
+  group: mobile-${{ github.ref }}
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - platform: android
+            target: aarch64-linux-android
+            os: ubuntu-24.04
+          # Both only cross-compile, and Intel runners are free when the arm ones have a queue.
+          - platform: ios
+            target: aarch64-apple-ios
+            os: macos-15-intel
+          # The simulator runs debug builds of the app, which want the debug assertions of the core.
+          - platform: ios-sim
+            target: aarch64-apple-ios-sim
+            os: macos-15-intel
+            flags: --debug
+    env:
+      # What the iPhone app asks for as well.
+      IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: rust toolchain
+        run: rustup toolchain install && rustup target add ${{ matrix.target }}
+
+      - name: android ndk
+        if: matrix.platform == 'android'
+        uses: ./.github/actions/ndk
+
+      - name: build
+        run: |
+          scripts/mobile ${{ matrix.platform }} ${{ matrix.flags }} out
+          tar -czf ${{ matrix.platform }}.tar.gz -C out .
+          ls -lh ./*.tar.gz
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.platform }}
+          path: ${{ matrix.platform }}.tar.gz
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
+
+  publish:
+    name: publish
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+
+      - name: release
+        run: |
+          gh release create "$GITHUB_REF_NAME" --verify-tag --latest=false --title "$GITHUB_REF_NAME" \
+            --notes "The library Sonora for iOS and Android link, with its bindings. The apps download it themselves." \
+            ./*.tar.gz
